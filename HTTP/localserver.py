@@ -1,10 +1,11 @@
 import json
 import sqlite3
 from pathlib import Path
+from urllib.parse import parse_qs
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
 localserver_path = Path(__file__).resolve().parent.parent
-db_path = localserver_path/"db"/"database.db"
+db_path = localserver_path/"db"/"database_test.db"     ### ПОКА ЧТО ТЕСТОВАЯ БД
 
 class MyBaseHTTPRequestHandler(BaseHTTPRequestHandler):
     def response_200(self, data):
@@ -90,14 +91,26 @@ class MyBaseHTTPRequestHandler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length"))
         readed = self.rfile.read(length)
         to_string = readed.decode("utf-8")
-        di = json.loads(to_string)
-        print(di)
-        response = {"message" : "Данные получены", "success" : True}
-        response_string = json.dumps(response, ensure_ascii=False)
-        self.send_response(200)
+        parsed_data = parse_qs(to_string)
+        data_to_insert = urlinfo_tojson(parsed_data)
+        con = sqlite3.connect(db_path)
+        cur = con.cursor()
+        cur.execute("""
+        INSERT INTO Currencies (Code, Fullname, Sign) 
+        VALUES (?, ?, ?)
+        """, (data_to_insert["code"], data_to_insert["name"], data_to_insert["sign"]))
+        con.commit()
+        res = cur.execute("""
+            SELECT * FROM Currencies
+            WHERE Code Like ?
+            """,
+            (data_to_insert["code"],))
+        data = databaseinfo_to_json(res)
+        self.send_response(201)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.end_headers()
-        self.wfile.write(response_string.encode("utf-8"))
+        self.wfile.write(data.encode("utf-8"))
+
 
 def databaseinfo_to_json(result):
     tuples_list = result.fetchall()
@@ -110,6 +123,14 @@ def databaseinfo_to_json(result):
         dicts_list.append(current_dict)
     json_list = json.dumps(dicts_list, ensure_ascii=False)
     return json_list
+def urlinfo_tojson(parsed_data):
+    dict_to_insert = {}
+    dict_keys = ("code", "name", "sign")
+    for key_name in dict_keys:
+        for key, value in parsed_data.items():
+            if key_name == key:
+                dict_to_insert[key_name] = value[0]
+    return dict_to_insert
 
 
 

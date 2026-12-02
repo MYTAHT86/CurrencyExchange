@@ -20,13 +20,21 @@ class MyBaseHTTPRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.end_headers()
         self.wfile.write(response_string.encode("utf-8"))
+    def response_400(self, message):        
+        response = { "message" : message, "status" : False}
+        response_string = json.dumps(response, ensure_ascii=False)
+        self.send_response(400, "Bad Request")
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(response_string.encode("utf-8"))  
+    
     def do_GET(self):
         if self.path == "/currencies":
             try:
                 con = sqlite3.connect(db_path)
                 cur = con.cursor()
                 res = cur.execute("SELECT * FROM Currencies")
-                data = databaseinfo_to_json(res)
+                data = databaseinfo_to_json(res, True)
                 self.response_200(data)
             except:
                 self.response_500()
@@ -41,12 +49,7 @@ class MyBaseHTTPRequestHandler(BaseHTTPRequestHandler):
             try:
                 code = read_code(self.path)
                 if code == 400:
-                    response = { "message" : "Код валюты отсутствует в адресе", "status" : False}
-                    response_string = json.dumps(response, ensure_ascii=False)
-                    self.send_response(400, "Server Error")
-                    self.send_header("Content-Type", "application/json; charset=utf-8")
-                    self.end_headers()
-                    self.wfile.write(response_string.encode("utf-8"))  
+                    self.response_400("Код валюты отсутствует в адресе")
                 else:
                     con = sqlite3.connect(db_path)
                     cur = con.cursor()
@@ -92,27 +95,43 @@ class MyBaseHTTPRequestHandler(BaseHTTPRequestHandler):
         readed = self.rfile.read(length)
         to_string = readed.decode("utf-8")
         parsed_data = parse_qs(to_string)
-        data_to_insert = urlinfo_tojson(parsed_data)
-        con = sqlite3.connect(db_path)
-        cur = con.cursor()
-        cur.execute("""
-        INSERT INTO Currencies (Code, Fullname, Sign) 
-        VALUES (?, ?, ?)
-        """, (data_to_insert["code"], data_to_insert["name"], data_to_insert["sign"]))
-        con.commit()
-        res = cur.execute("""
-            SELECT * FROM Currencies
-            WHERE Code Like ?
-            """,
-            (data_to_insert["code"],))
-        data = databaseinfo_to_json(res)
-        self.send_response(201)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.end_headers()
-        self.wfile.write(data.encode("utf-8"))
+        if any(key not in parsed_data for key in ("code", "name", "sign")) or any(len(value) != 1 for value in parsed_data.values()):
+            self.response_400("Отсутствует нужное поле для формы")
+        else:
+            try:
+                data_to_insert = urlinfo_tojson(parsed_data)
+                con = sqlite3.connect(db_path)
+                cur = con.cursor()
+                cur.execute("""
+                INSERT INTO Currencies (Code, Fullname, Sign) 
+                VALUES (?, ?, ?)
+                """, (data_to_insert["code"], data_to_insert["name"], data_to_insert["sign"]))
+                con.commit()
+                res = cur.execute("""
+                    SELECT * FROM Currencies
+                    WHERE Code Like ?
+                    """,
+                    (data_to_insert["code"],))
+                data = databaseinfo_to_json(res)
+                self.send_response(201)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(data.encode("utf-8"))
+            except sqlite3.IntegrityError as error:               
+                response = { "message" : "Валюта с таким кодом уже существует", "status" : False}
+                response_string = json.dumps(response, ensure_ascii=False)
+                self.send_response(409)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(response_string.encode("utf-8")) 
+            except Exception as error:
+                self.response_500()
+            finally:
+                if con is not None:
+                    con.close()
 
 
-def databaseinfo_to_json(result):
+def databaseinfo_to_json(result, return_array=False):
     tuples_list = result.fetchall()
     dicts_list = []
     dict_keys = ("id", "code", "name", "sign")
@@ -121,8 +140,11 @@ def databaseinfo_to_json(result):
         for i in range(len(tuple)):
             current_dict[dict_keys[i]] = tuple[i]
         dicts_list.append(current_dict)
-    json_list = json.dumps(dicts_list, ensure_ascii=False)
-    return json_list
+    if return_array:
+        lson_data = json.dumps(dicts_list, ensure_ascii=False)
+    else:
+        json_data = json.dumps(dicts_list[0], ensure_ascii=False)
+    return json_data
 def urlinfo_tojson(parsed_data):
     dict_to_insert = {}
     dict_keys = ("code", "name", "sign")

@@ -1,22 +1,4 @@
-    def do_GET(self):
-        test = { "meesage" : "Привет", "status" : True}
-        test_string = json.dumps(test, ensure_ascii=False)
-        self.send_response(200, "OK")
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.end_headers()
-        self.wfile.write(test_string.encode("utf-8"))
-    def do_POST(self):
-        length = int(self.headers.get("Content-Length"))
-        readed = self.rfile.read(length)
-        to_string = readed.decode("utf-8")
-        di = json.loads(to_string)
-        print(di)
-        response = {"message" : "Данные получены", "success" : True}
-        response_string = json.dumps(response, ensure_ascii=False)
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.end_headers()
-        self.wfile.write(response_string.encode("utf-8"))
+
 
 
 
@@ -29,3 +11,29 @@ con = sqlite3.connect(db_path)
 cur = con.cursor()
 res = cur.execute("SELECT * FROM Currencies")
 print(res.fetchall())
+
+
+
+
+                    res = cur.execute(""" 
+                    SELECT 
+                    json_group_array(
+                    json_object('id', ExchangeRates.ID, 
+                    'baseCurrency', json_object('id', baseCurrency.ID, 'code', baseCurrency.Code, 'name', baseCurrency.FullName, 'sign', baseCurrency.Sign), 
+                    'targetCurrency, json_object('id', targetCurrency.ID, 'code', targetCurrency.Code, 'name', targetCurrency.Fullname, 'sign', targetCurrency.Sign),
+                    'rate', ExchangeRates.Rate))
+                    FROM ExchangeRates
+                    JOIN Currencies AS baseCurrency
+                        ON ExchangeRates.BaseCurrencyID = baseCurrency.ID
+                    JOIN Currencies AS targetCurrency
+                        ON ExchangeRates.TargetCurrencyID = targetCurrency.ID
+                    """)
+
+
+
+                    res = cur.execute("SELECT json_object('id', 1);")
+                    print(res.fetchone())
+                    res = cur.execute("SELECT json_group_array(json_object('id', 1));")
+                    print(res.fetchone())
+                    res = cur.execute("SELECT sqlite_version();")
+                    print(res.fetchone())

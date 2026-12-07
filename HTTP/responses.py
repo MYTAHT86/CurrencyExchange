@@ -23,8 +23,8 @@ class Responses:
         handler.end_headers()
         handler.wfile.write(response_string.encode("utf-8"))  
 
-    def response_404(handler):
-        response = { "message" : "Валюта не найдена", "status" : False}
+    def response_404(handler, message):
+        response = { "message" : message, "status" : False}
         response_string = json.dumps(response, ensure_ascii=False)
         handler.send_response(404, "Server Error")
         handler.send_header("Content-Type", "application/json; charset=utf-8")

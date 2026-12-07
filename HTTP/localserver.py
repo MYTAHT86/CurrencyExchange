@@ -39,7 +39,7 @@ class MyBaseHTTPRequestHandler(BaseHTTPRequestHandler):
                             (f"{url_parts[1]}",))
                         data = Serializers.databaseinfo_to_json(res)
                         if data is None:
-                            Responses.response_404(self)              
+                            Responses.response_404(self, "Валюта не найдена")              
                         else:
                             Responses.response_200(self, data)
                 except Exception as error:
@@ -64,11 +64,44 @@ class MyBaseHTTPRequestHandler(BaseHTTPRequestHandler):
                     JOIN Currencies AS targetCurrency
                         ON ExchangeRates.TargetCurrencyID = targetCurrency.ID
                     """)
-                    data = res.fetchone()
-                    Responses.response_200(self, data[0])
+                    check = res.fetchone()           
+                    data = check[0] if check is not None else None
+                    Responses.response_200(self, data)
                 except Exception as error:
                     print(error)
                     Responses.response_500(self)
+            
+            elif url_parts[0] == "exchangeRate":
+                try:
+                    if len(url_parts) != 2 or not url_parts[1]:
+                        Responses.response_400(self, "Коды валют пары отсутствуют в адресе")
+                    else:
+                        con = sqlite3.connect(db_path)
+                        cur = con.cursor()
+                        res = cur.execute("""
+                        SELECT
+                        json_object('id', ExchangeRates.ID,
+                        'baseCurrency', json_object('id', baseCurrency.ID, 'code', baseCurrency.Code, 'name', baseCurrency.FullName, 'sign', baseCurrency.Sign),
+                        'targetCurrency', json_object('id', targetCurrency.ID, 'code', targetCurrency.Code, 'name', targetCurrency.Fullname, 'sign', targetCurrency.Sign),
+                        'rate', ExchangeRates.Rate)
+                        FROM ExchangeRates
+                        JOIN Currencies AS baseCurrency
+                            ON ExchangeRates.BaseCurrencyID = baseCurrency.ID
+                        JOIN Currencies AS targetCurrency
+                            ON ExchangeRates.TargetCurrencyID = targetCurrency.ID
+                        WHERE baseCurrency.Code = ? AND targetCurrency.Code = ?
+                        """,
+                        (f"{url_parts[1][0:3]}", f"{url_parts[1][3:6]}"))   
+                        check = res.fetchone()            
+                        data = check[0] if check is not None else None
+                        if data is None:
+                            Responses.response_404(self, "Обменный курс для пары не найден")            
+                        else:
+                            Responses.response_200(self, data)
+                except Exception as error:
+                    print(error)
+                    Responses.response_500(self)
+            
             else: ### Заглушка, которую при деплое надо убрать
                 test = { "meesage" : "Пока в работе", "status" : False}
                 test_string = json.dumps(test, ensure_ascii=False)
@@ -76,6 +109,7 @@ class MyBaseHTTPRequestHandler(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.end_headers()
                 self.wfile.write(test_string.encode("utf-8")) 
+            
         finally:
             if con is not None:
                 con.close()             

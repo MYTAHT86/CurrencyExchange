@@ -121,29 +121,82 @@ class MyBaseHTTPRequestHandler(BaseHTTPRequestHandler):
         to_string = readed.decode("utf-8")
         parsed_data = parse_qs(to_string)
         try:
-            if any(key not in parsed_data for key in ("code", "name", "sign")) or any(len(value) != 1 for value in parsed_data.values()):
-                Responses.response_400(self, "Отсутствует нужное поле для формы")
-            else:
-                try:
-                    data_to_insert = Serializers.urlinfo_tojson(parsed_data)
-                    con = sqlite3.connect(db_path)
-                    cur = con.cursor()
-                    cur.execute("""
-                    INSERT INTO Currencies (Code, Fullname, Sign) 
-                    VALUES (?, ?, ?)
-                    """, (data_to_insert["code"], data_to_insert["name"], data_to_insert["sign"]))
-                    con.commit()
-                    res = cur.execute("""
-                        SELECT * FROM Currencies
-                        WHERE Code Like ?
+            if any(key in parsed_data for key in ("code", "name", "sign")):
+                if any(key not in parsed_data for key in ("code", "name", "sign")) or any(len(value) != 1 for value in parsed_data.values()):
+                    Responses.response_400(self, "Отсутствует нужное поле для формы")
+                else:
+                    try:
+                        data_to_insert = Serializers.currencies_urlinfo_to_json(parsed_data)
+                        con = sqlite3.connect(db_path)
+                        cur = con.cursor()
+                        cur.execute("""
+                        INSERT INTO Currencies (Code, Fullname, Sign) 
+                        VALUES (?, ?, ?)
+                        """, (data_to_insert["code"], data_to_insert["name"], data_to_insert["sign"]))
+                        if cur.rowcount: 
+                            con.commit()
+                            res = cur.execute("""
+                                SELECT * FROM Currencies
+                                WHERE Code Like ?
+                                """,
+                                (data_to_insert["code"],))
+                            data = Serializers.databaseinfo_to_json(res)
+                            Responses.response_201(self, data)
+                        else:
+                            Responses.response_409(self, "Валюта с таким кодом уже существует")
+                    except sqlite3.IntegrityError as error:               
+                        Responses.response_409(self, "Валюта с таким кодом уже существует")
+                    except Exception as error:
+                        Responses.response_500(self)
+            elif any(key in parsed_data for key in ("baseCurrencyCode", "targetCurrencyCode", "rate")):
+                if any(key not in parsed_data for key in ("baseCurrencyCode", "targetCurrencyCode", "rate")) or any(len(value) != 1 for value in parsed_data.values()):
+                    Responses.response_400(self, "Отсутствует нужное поле для формы")
+                else:
+                    try:
+                        data_to_insert = Serializers.exchangerates_urlinfo_to_json(parsed_data)
+                        print(parsed_data)
+                        print(data_to_insert)
+                        con = sqlite3.connect(db_path)
+                        cur = con.cursor()
+                        cur.execute("""
+                        INSERT INTO ExchangeRates (BaseCurrencyId, TargetCurrencyId, Rate)
+                        SELECT baseCurrency.ID, targetCurrency.ID, ?
+                        FROM Currencies AS baseCurrency
+                        CROSS JOIN Currencies AS targetCurrency
+                        WHERE baseCurrency.Code = ? AND targetCurrency.Code = ?
                         """,
-                        (data_to_insert["code"],))
-                    data = Serializers.databaseinfo_to_json(res)
-                    Responses.response_201(self, data)
-                except sqlite3.IntegrityError as error:               
-                    Responses.response_409(self)
-                except Exception as error:
-                    Responses.response_500(self)
+                        (data_to_insert["rate"], data_to_insert["baseCurrencyCode"], data_to_insert["targetCurrencyCode"]))
+                        if cur.rowcount:
+                            con.commit()
+                            res = cur.execute("""
+                            SELECT
+                            json_object('id', ExchangeRates.ID,
+                            'baseCurrency', json_object('id', baseCurrency.ID, 'code', baseCurrency.Code, 'name', baseCurrency.FullName, 'sign', baseCurrency.Sign),
+                            'targetCurrency', json_object('id', targetCurrency.ID, 'code', targetCurrency.Code, 'name', targetCurrency.Fullname, 'sign', targetCurrency.Sign),
+                            'rate', ExchangeRates.Rate)
+                            FROM exchangeRates
+                            JOIN Currencies AS baseCurrency
+                                ON ExchangeRates.BaseCurrencyID = baseCurrency.ID
+                            JOIN Currencies AS targetCurrency
+                                ON ExchangeRates.TargetCurrencyID = targetCurrency.ID
+                            WHERE baseCurrency.Code = ? AND targetCurrency.Code = ?
+                                """,
+                            (data_to_insert["baseCurrencyCode"], data_to_insert["targetCurrencyCode"]))
+                            check = res.fetchone()
+                            data = check[0] if check is not None else None
+                            if data is None:
+                                Responses.response_500(self)
+                            else:
+                                Responses.response_201(self, data)
+                        else:
+                            Responses.response_404(self, "Одна (или обе) валюта из валютной пары не существует в БД")
+                    except sqlite3.IntegrityError as error:              
+                        Responses.response_409(self, "Валютная пара с таким кодом уже существует")
+                    except Exception as error:
+                        print(error)
+                        import traceback
+                        traceback.print_exc()
+                        Responses.response_500(self)                   
         finally:
             if con is not None:
                 con.close()

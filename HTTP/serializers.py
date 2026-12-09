@@ -15,9 +15,17 @@ class Serializers:
         else:
             json_data = json.dumps(dicts_list[0], ensure_ascii=False) if dicts_list else None
         return json_data
-    def urlinfo_tojson(parsed_data):
+    def currencies_urlinfo_to_json(parsed_data):
         dict_to_insert = {}
         dict_keys = ("code", "name", "sign")
+        for key_name in dict_keys:
+            for key, value in parsed_data.items():
+                if key_name == key:
+                    dict_to_insert[key_name] = value[0]
+        return dict_to_insert
+    def exchangerates_urlinfo_to_json(parsed_data):
+        dict_to_insert = {}
+        dict_keys = ("baseCurrencyCode", "targetCurrencyCode", "rate")
         for key_name in dict_keys:
             for key, value in parsed_data.items():
                 if key_name == key:

@@ -154,8 +154,6 @@ class MyBaseHTTPRequestHandler(BaseHTTPRequestHandler):
                 else:
                     try:
                         data_to_insert = Serializers.exchangerates_urlinfo_to_json(parsed_data)
-                        print(parsed_data)
-                        print(data_to_insert)
                         con = sqlite3.connect(db_path)
                         cur = con.cursor()
                         cur.execute("""
@@ -193,13 +191,82 @@ class MyBaseHTTPRequestHandler(BaseHTTPRequestHandler):
                     except sqlite3.IntegrityError as error:              
                         Responses.response_409(self, "Валютная пара с таким кодом уже существует")
                     except Exception as error:
-                        print(error)
-                        import traceback
-                        traceback.print_exc()
                         Responses.response_500(self)                   
         finally:
             if con is not None:
                 con.close()
+
+    def do_PATCH(self):
+        length = int(self.headers.get("Content-Length"))
+        readed = self.rfile.read(length)
+        to_string = readed.decode("utf-8")
+        parsed_data = parse_qs(to_string)
+        try:
+            if "rate" not in parsed_data or any(len(value) != 1 for value in parsed_data.values()):
+                Responses.response_400(self, "Отсутствует нужное поле для формы")
+            else:
+                try: 
+                    con = None
+                    url_parts = urlparse(self.path).path.strip("/").split("/")
+
+                    if url_parts[0] != "exchangeRate":
+                        raise ValueError ### ПОКА ОШИБКА НЕ СООТВЕТСТВУЕТ СВОЕМУ ТИПУ, НАДО БУДЕТ ПОДУМАТЬ ОСТАВИТЬ ТАК ИЛИ ПЕРЕДЕЛАТЬ
+                    rate = json.dumps(float(parsed_data["rate"][0]))
+                    con = sqlite3.connect(db_path)
+                    cur = con.cursor()
+                    cur.execute("""
+                    UPDATE ExchangeRates 
+                    SET Rate = ?
+                    FROM Currencies AS baseCurrency
+                    CROSS JOIN Currencies AS targetCurrency
+                    WHERE 
+                        ExchangeRates.BaseCurrencyID = baseCurrency.ID
+                        AND ExchangeRates.TargetCurrencyID = targetCurrency.ID
+                        AND baseCurrency.Code = ?
+                        AND targetCurrency.Code = ?
+                    """,
+                    (rate, url_parts[1][0:3], url_parts[1][3:6]))
+                    if cur.rowcount:
+                        con.commit()
+                        res = cur.execute("""
+                        SELECT
+                        json_object('id', ExchangeRates.ID,
+                        'baseCurrency', json_object('id', baseCurrency.ID, 'code', baseCurrency.Code, 'name', baseCurrency.FullName, 'sign', baseCurrency.Sign),
+                        'targetCurrency', json_object('id', targetCurrency.ID, 'code', targetCurrency.Code, 'name', targetCurrency.Fullname, 'sign', targetCurrency.Sign),
+                        'rate', ExchangeRates.Rate)
+                        FROM exchangeRates
+                        JOIN Currencies AS baseCurrency
+                            ON ExchangeRates.BaseCurrencyID = baseCurrency.ID
+                        JOIN Currencies AS targetCurrency
+                            ON ExchangeRates.TargetCurrencyID = targetCurrency.ID
+                        WHERE baseCurrency.Code = ? AND targetCurrency.Code = ?
+                            """,
+                        (url_parts[1][0:3], url_parts[1][3:6]))
+                        check = res.fetchone()
+                        data = check[0] if check is not None else None
+                        if data is None:
+                            Responses.response_500(self)
+                        else:
+                            Responses.response_200(self, data)
+                    else:
+                        Responses.response_404(self, "Валютная пара отсутствует в базе данных")
+                except sqlite3.IntegrityError as error:              
+                    Responses.response_404(self, "Валютная пара отсутствует в базе данных")
+                    return          
+                except ValueError as error:
+                    Responses.response_400(self, "Отсутствует нужное поле для формы")
+                    return
+                except Exception as error:
+                    print(error)
+                    Responses.response_500(self)  
+                    return       
+        except ValueError as error:
+            Responses.response_400(self, "Отсутствует нужное поле для формы")
+
+                
+
+
+
 
 
 

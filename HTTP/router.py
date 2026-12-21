@@ -6,9 +6,15 @@ from urllib.parse import parse_qs, urlparse
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from responses import Responses
 from serializers import Serializers
+from service.service import Service
 
-class RouterHTTPRequestHandler(BaseHTTPRequestHandler):
-    def route(self):
-        command = self.command
-        url_path = urlparse(self.path).path
-        url_query = urlparse(self.path).query
+class Router:
+    service_methods = {"GET" : {"currencies" : Service.get_currencies, }}
+
+    @staticmethod
+    def route(method, endpoint):
+        return Router.service_methods[method][endpoint]
+
+
+
+

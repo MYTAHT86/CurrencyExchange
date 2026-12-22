@@ -4,9 +4,7 @@ import sqlite3
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from http.server import HTTPServer, BaseHTTPRequestHandler
-from responses import Responses
-from serializers import Serializers
-from url_parts import URLParts
+from HTTP.url_parts import URLParts
 
 
 class Parser:

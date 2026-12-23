@@ -7,7 +7,7 @@ class Responses:
         handler.end_headers()
         handler.wfile.write(data.encode("utf-8"))
     
-    def response_500(handler):
+    def response_500(handler, message=None):
         response = { "message" : "База данных недоступна", "status" : False}
         response_string = json.dumps(response, ensure_ascii=False)
         handler.send_response(500, "Server Error")

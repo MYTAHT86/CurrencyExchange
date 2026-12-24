@@ -7,7 +7,11 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from controller.controller import Controller
 
 class Router:
-    service_methods = {"GET" : {"currencies" : Controller.get_currencies, "currency" : Controller.get_currency, }}
+    service_methods = {"GET" : {"currencies" : Controller.get_whole_table, 
+                                "currency" : Controller.get_currency, 
+                                "exchangeRates" : Controller.get_whole_table,
+                                "exchangeRate" : Controller.get_exchangerate,
+                                "exchange" : Controller.get_exchange}}
 
     @staticmethod
     def route(method, endpoint):

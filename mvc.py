@@ -10,7 +10,7 @@ from HTTP.serializers import Serializers
 from HTTP.DTO import DTO
 from HTTP.parser import Parser
 from HTTP.router import Router
-from dao.dao import DAO
+from dao.getdao import DAO
 from controller.controller import Controller
 from errors.errors import Errors, CurrencyCodeNotInAdressError, CurrencyNotFoundError, DaoRespondError
 
@@ -42,14 +42,6 @@ class MyBaseHTTPRequestHandler(BaseHTTPRequestHandler):
 
 
 
-        except Errors.CurrencyCodeNotInAdressError:
-            Responses.response_400(self, "Код валюты отсутствует в адресе")
-        except Errors.CurrencyNotFoundError:
-            Responses.response_404(self, "Валюта не найдена")
-        except Exception as error:
-            traceback.print_exc()
-            print(error)
-            Responses.response_500(self)
 
 
 
